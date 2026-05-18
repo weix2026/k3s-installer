@@ -89,16 +89,21 @@ install_k3s
 verify_k3s
 
 # 安装可选组件 - 根据节点等级自动跳过重型组件
-if [[ "$NODE_PROFILE" == "minimal" ]]; then
-    log_warn "入门级节点 (2C2G) - 跳过重型组件"
-    log_warn "如需强制安装，请单独执行 extras/ 下的脚本"
+if [[ "$NODE_PROFILE" == "tiny" ]] || [[ "$NODE_PROFILE" == "minimal" ]]; then
+    log_warn "轻量节点 (${NODE_PROFILE}) - 自动跳过重型组件"
     
-    # 过滤掉不适合的组件
     local filtered_extras=()
     for extra in "${INSTALL_EXTRAS[@]}"; do
         case $extra in
             longhorn)
-                log_warn "跳过 Longhorn (存储组件对 2C2G 过重)"
+                log_warn "  跳过 Longhorn (存储组件对 ${NODE_PROFILE} 过重)"
+                ;;
+            metallb)
+                if [[ "$NODE_PROFILE" == "tiny" ]]; then
+                    log_warn "  跳过 MetalLB (tiny 节点不需要 LB)"
+                else
+                    filtered_extras+=("$extra")
+                fi
                 ;;
             *)
                 filtered_extras+=("$extra")
