@@ -13,63 +13,65 @@ CPU_RESERVED=""
 MEM_RESERVED=""
 KUBE_RESERVED_CPU=""
 KUBE_RESERVED_MEM=""
-NODE_PROFILE=""  # unsupported / tiny / minimal / standard / production
+NODE_PROFILE=""  # edge / minimal / small / standard / production
 
 # 节点配置预设
+# 2C2G 是线上环境基准线，不是演示机
 declare -A PROFILE_CONFIGS=(
-    # tiny (2C2G-2C4G): 演示/教育级，能启动但跑不了业务
-    ["tiny_system_cpu"]="50m"
-    ["tiny_system_mem"]="128Mi"
-    ["tiny_kube_cpu"]="50m"
-    ["tiny_kube_mem"]="128Mi"
-    ["tiny_max_pods"]="30"
-    ["tiny_pods_per_core"]="10"
-    ["tiny_eviction_hard"]="memory.available<<100Mi,nodefs.available<<5%"
-    ["tiny_disable"]="traefik,servicelb,metrics-server,local-storage"
-    ["tiny_k3s_args"]="--disable-cloud-controller --disable-network-policy --disable-helm-controller"
-    ["tiny_kubelet_extra"]="cpu-manager-policy=none"
-    ["tiny_warning"]="true"
+    # edge (2C2G-2C4G): 轻量线上/边缘节点
+    # 能跑 3-5 个轻量 pod + openclaw/kimi-cli 级别负载
+    ["edge_system_cpu"]="100m"
+    ["edge_system_mem"]="256Mi"
+    ["edge_kube_cpu"]="100m"
+    ["edge_kube_mem"]="256Mi"
+    ["edge_max_pods"]="50"
+    ["edge_pods_per_core"]="25"
+    ["edge_eviction_hard"]="memory.available<<128Mi,nodefs.available<<5%"
+    ["edge_disable"]="traefik,servicelb"
+    ["edge_k3s_args"]=""
+    ["edge_kubelet_extra"]=""
+    ["edge_warning"]="false"
     
-    # minimal (4C4G-4C8G): 轻量 k3s，1-2 个应用
+    # minimal (4C4G-4C8G): 小生产
     ["minimal_system_cpu"]="200m"
     ["minimal_system_mem"]="512Mi"
-    ["minimal_kube_cpu"]="100m"
-    ["minimal_kube_mem"]="256Mi"
-    ["minimal_max_pods"]="50"
-    ["minimal_pods_per_core"]="15"
-    ["minimal_eviction_hard"]="memory.available<<200Mi,nodefs.available<<5%"
-    ["minimal_disable"]="traefik,servicelb,metrics-server"
+    ["minimal_kube_cpu"]="200m"
+    ["minimal_kube_mem"]="512Mi"
+    ["minimal_max_pods"]="80"
+    ["minimal_pods_per_core"]="25"
+    ["minimal_eviction_hard"]="memory.available<<256Mi,nodefs.available<<8%"
+    ["minimal_disable"]="traefik,servicelb"
     ["minimal_k3s_args"]=""
     ["minimal_kubelet_extra"]=""
     ["minimal_warning"]="false"
     
-    # small (4C8G-8C8G): 标准轻量
+    # small (4C8G-8C8G): 标准轻量生产
     ["small_system_cpu"]="500m"
     ["small_system_mem"]="1Gi"
     ["small_kube_cpu"]="200m"
     ["small_kube_mem"]="512Mi"
-    ["small_max_pods"]="80"
-    ["small_pods_per_core"]="20"
-    ["small_eviction_hard"]="memory.available<<500Mi,nodefs.available<<8%"
+    ["small_max_pods"]="110"
+    ["small_pods_per_core"]="25"
+    ["small_eviction_hard"]="memory.available<<512Mi,nodefs.available<<10%"
     ["small_disable"]="traefik,servicelb"
     ["small_k3s_args"]=""
     ["small_kubelet_extra"]=""
     ["small_warning"]="false"
     
-    # standard (8C16G): 生产起步
+    # standard (8C16G): 标准生产
     ["standard_system_cpu"]="1000m"
     ["standard_system_mem"]="2Gi"
     ["standard_kube_cpu"]="500m"
     ["standard_kube_mem"]="1Gi"
     ["standard_max_pods"]="110"
-    ["standard_pods_per_core"]="25"
+    ["standard_pods_per_core"]="30"
     ["standard_eviction_hard"]="memory.available<<1Gi,nodefs.available<<10%"
     ["standard_disable"]="traefik,servicelb"
     ["standard_k3s_args"]=""
     ["standard_kubelet_extra"]=""
     ["standard_warning"]="false"
     
-    # production (16C32G+): 完整生产
+    # production (16C32G+): 大规模生产
     ["production_system_cpu"]="2000m"
     ["production_system_mem"]="4Gi"
     ["production_kube_cpu"]="1000m"
@@ -126,6 +128,7 @@ detect_resources() {
     log_info "CPU: ${CPU_CORES} 核, 内存: ${TOTAL_MEM_MB}MB"
     
     # 检测系统资源 - 自适应预留与分级策略
+# 2C2G 是线上环境基准线，不是什么演示机
 detect_resources() {
     CPU_CORES=$(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo)
     TOTAL_MEM_MB=$(free -m | awk '/^Mem:/ {print $2}')
@@ -133,43 +136,32 @@ detect_resources() {
     log_info "CPU: ${CPU_CORES} 核, 内存: ${TOTAL_MEM_MB}MB"
     
     # 节点分级
-    # tiny:      ≤2C4G —— 演示/教育级，k3s 能启动但跑不了业务
-    #            2C2G 连 openclaw 都勉强，k3s 纯属自虐
-    # minimal:   4C4G-4C8G —— 轻量 k3s，1-2 个应用
+    # edge:      2C2G-2C4G —— 轻量线上/边缘节点
+    #            跑 3-5 个轻量 pod + openclaw/kimi-cli 级别负载
+    # minimal:   4C4G-4C8G —— 小生产
     # small:     4C8G-8C8G —— 标准轻量
-    # standard:  8C16G —— 生产起步
-    # production: 16C32G+ —— 完整生产
+    # standard:  8C16G —— 标准生产
+    # production: 16C32G+ —— 大规模
     
     if [[ $CPU_CORES -le 2 ]] && [[ $TOTAL_MEM_MB -le 4096 ]]; then
-        NODE_PROFILE="tiny"
-        log_error "⚠️  入门级节点 (≤2C4G) - 极度受限"
-        log_warn "   2C2G 连 openclaw 都勉强，k3s 只能演示"
-        log_warn "   建议：换 ≥4C8G 机器跑 k3s，2C2G 跑 openclaw/kimi-cli"
-        
-        # 非强制模式下询问是否继续
-        if [[ "${FORCE_TINY:-}" != "1" ]]; then
-            read -r -p "继续安装演示级 k3s? [y/N] " confirm </dev/tty || true
-            if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-                log_info "已取消。建议：curl -sfL ... | bash 之前加 FORCE_TINY=1"
-                exit 0
-            fi
-        fi
+        NODE_PROFILE="edge"
+        log_info "🌿 轻量节点 (2C2G-2C4G) - 线上环境基准线"
         
     elif [[ $CPU_CORES -le 4 ]] && [[ $TOTAL_MEM_MB -le 8192 ]]; then
         NODE_PROFILE="minimal"
-        log_warn "🐢 轻量节点 detected (4C4G-4C8G) - 仅适合 1-2 个应用"
+        log_info "🐢 小生产节点 (4C4G-4C8G)"
         
     elif [[ $CPU_CORES -le 8 ]] && [[ $TOTAL_MEM_MB -le 16384 ]]; then
         NODE_PROFILE="small"
-        log_info "⚡ 标准轻量节点 detected (4C8G-8C8G)"
+        log_info "⚡ 标准轻量节点 (4C8G-8C8G)"
         
     elif [[ $CPU_CORES -le 16 ]] && [[ $TOTAL_MEM_MB -le 32768 ]]; then
         NODE_PROFILE="standard"
-        log_info "🚀 标准生产节点 detected (8C16G)"
+        log_info "🚀 标准生产节点 (8C16G)"
         
     else
         NODE_PROFILE="production"
-        log_info "🔥 大型生产节点 detected (16C32G+)"
+        log_info "🔥 大型生产节点 (16C32G+)"
     fi
     
     # 从配置表读取

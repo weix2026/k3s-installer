@@ -24,12 +24,9 @@ install_k3s() {
     
     # 根据节点等级调整安装参数
     local extra_args=""
-    if [[ "$NODE_PROFILE" == "tiny" ]]; then
-        extra_args="--disable traefik --disable servicelb --disable metrics-server --disable local-storage --disable-helm-controller --disable-cloud-controller"
-        log_warn "tiny 模式: 禁用所有非核心组件"
-    elif [[ "$NODE_PROFILE" == "minimal" ]]; then
-        extra_args="--disable traefik --disable servicelb --disable metrics-server"
-        log_warn "minimal 模式: 禁用 metrics-server 以节省资源"
+    if [[ "$NODE_PROFILE" == "edge" ]]; then
+        extra_args="--disable traefik --disable servicelb"
+        log_info "edge 模式: 仅禁用 traefik/servicelb (保留 metrics-server、local-storage)"
     else
         extra_args="--disable traefik --disable servicelb"
     fi

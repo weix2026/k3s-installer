@@ -6,11 +6,11 @@
 
 - **国内优选**: 并行测试所有镜像源 TTFB，动态生成最优 `registries.yaml`
 - **五级节点分级**: 自动检测资源配置，按需分配最优策略
-  - **tiny (≤2C4G)**: ⚠️ 演示/教育级，k3s 能启动但跑不了业务。2C2G 连 openclaw 都勉强
-  - **minimal (4C4G-4C8G)**: 轻量 k3s，1-2 个应用
-  - **small (4C8G-8C8G)**: 标准轻量
-  - **standard (8C16G)**: 生产起步
-  - **production (16C32G+)**: 完整生产级配置
+  - **edge (2C2G-2C4G)**: 🌿 轻量线上/边缘节点，线上环境基准线。能跑 3-5 个轻量 pod
+  - **minimal (4C4G-4C8G)**: 🐢 小生产节点，1-2 个中度应用
+  - **small (4C8G-8C8G)**: ⚡ 标准轻量生产
+  - **standard (8C16G)**: 🚀 标准生产
+  - **production (16C32G+)**: 🔥 大规模生产
 - **模块化设计**: 环境检测、镜像优选、配置生成、安装逻辑分离
 - **安全并发**: 使用 `flock` 避免测速进程写竞争
 - **生产就绪**: 支持 Helm、MetalLB、Ingress-NGINX、Longhorn 一键安装

@@ -88,32 +88,9 @@ install_k3s
 # 验证安装
 verify_k3s
 
-# 安装可选组件 - 根据节点等级自动跳过重型组件
-if [[ "$NODE_PROFILE" == "tiny" ]] || [[ "$NODE_PROFILE" == "minimal" ]]; then
-    log_warn "轻量节点 (${NODE_PROFILE}) - 自动跳过重型组件"
-    
-    local filtered_extras=()
-    for extra in "${INSTALL_EXTRAS[@]}"; do
-        case $extra in
-            longhorn)
-                log_warn "  跳过 Longhorn (存储组件对 ${NODE_PROFILE} 过重)"
-                ;;
-            metallb)
-                if [[ "$NODE_PROFILE" == "tiny" ]]; then
-                    log_warn "  跳过 MetalLB (tiny 节点不需要 LB)"
-                else
-                    filtered_extras+=("$extra")
-                fi
-                ;;
-            *)
-                filtered_extras+=("$extra")
-                ;;
-        esac
-    done
-    INSTALL_EXTRAS=("${filtered_extras[@]}")
-fi
-
-# 安装可选组件
+# 安装可选组件 - 根据节点资源自动建议
+# 2C2G 是线上环境，不自动跳过任何组件
+# 只在明确资源不足时给出警告
 for extra in "${INSTALL_EXTRAS[@]}"; do
     case $extra in
         helm)
