@@ -69,14 +69,31 @@ generate_k3s_config() {
     local output="$K3S_CONFIG_DIR/config.yaml"
     
     {
+    local max_pods=$(profile_cfg "max_pods")
+    local pods_per_core=$(profile_cfg "pods_per_core")
+    local eviction_hard=$(profile_cfg "eviction_hard")
+    local disable_list=$(profile_cfg "disable")
+    local k3s_extra_args=$(profile_cfg "k3s_args")
+    local kubelet_extra=$(profile_cfg "kubelet_extra")
+    
+    {
         echo "node-name: \"$hostname\""
         echo "node-ip: \"$node_ip\""
         echo "write-kubeconfig-mode: \"644\""
         echo "kubelet-arg:"
         echo "  - \"system-reserved=cpu=${CPU_RESERVED},memory=${MEM_RESERVED}\""
         echo "  - \"kube-reserved=cpu=${KUBE_RESERVED_CPU},memory=${KUBE_RESERVED_MEM}\""
-        echo "  - \"eviction-hard=memory.available<${TOTAL_MEM_MB/4}Mi,nodefs.available<10%\""
-        echo "  - \"max-pods=110\""
+        echo "  - \"eviction-hard=${eviction_hard}\""
+        echo "  - \"max-pods=${max_pods}\""
+        
+        # 小节点额外优化
+        if [[ -n "$pods_per_core" ]]; then
+            echo "  - \"pods-per-core=${pods_per_core}\""
+        fi
+        
+        if [[ -n "$kubelet_extra" ]]; then
+            echo "  - \"${kubelet_extra}\""
+        fi
         
         # 国内环境额外优化
         if [[ "$IS_CN" == "true" ]]; then
@@ -84,14 +101,23 @@ generate_k3s_config() {
             echo "  - \"image-gc-low-threshold=80\""
         fi
         
-        # 小节点额外优化
-        if [[ $CPU_CORES -le 2 ]]; then
-            echo "  - \"pods-per-core=20\""
+        # 禁用组件列表
+        if [[ -n "$disable_list" ]]; then
+            echo "disable:"
+            IFS=',' read -ra DISABLED <<< "$disable_list"
+            for item in "${DISABLED[@]}"; do
+                echo "  - $item"
+            done
         fi
         
-        echo "disable:"
-        echo "  - traefik"
-        echo "  - servicelb"
+        # 额外 k3s 参数
+        if [[ -n "$k3s_extra_args" ]]; then
+            echo "# 节点类型 ${NODE_PROFILE} 额外参数"
+            for arg in $k3s_extra_args; do
+                echo "# ${arg}"
+            done
+        fi
+    } > "$output"
     } > "$output"
     
     log_info "config.yaml 生成完成: $output"

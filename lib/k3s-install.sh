@@ -22,8 +22,17 @@ install_k3s() {
         log_info "使用官方源安装..."
     fi
     
+    # 根据节点等级调整安装参数
+    local extra_args=""
+    if [[ "$NODE_PROFILE" == "minimal" ]]; then
+        extra_args="--disable traefik --disable servicelb --disable metrics-server"
+        log_warn "最小模式: 禁用 metrics-server 以节省资源"
+    else
+        extra_args="--disable traefik --disable servicelb"
+    fi
+    
     # 下载并执行安装
-    if ! curl -sfL "$install_url" | INSTALL_K3S_MIRROR="${IS_CN}" sh -s -; then
+    if ! curl -sfL "$install_url" | INSTALL_K3S_MIRROR="${IS_CN}" INSTALL_K3S_EXEC="$extra_args" sh -s -; then
         log_error "K3s 安装失败"
         exit 1
     fi
